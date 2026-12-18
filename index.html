@@ -1990,6 +1990,9 @@ function vAblauf() {
 }
 
 // ---------- Walk-on ----------
+// the file picker has no type filter (iPhone greys out many music files otherwise), so the type is checked after choosing
+const isAudio = f => /^audio\//.test(f.type || '') || /\.(mp3|m4a|aac|wav|ogg|oga|opus|mp4|caf|aif|aiff|flac|webm)$/i.test(f.name || '');
+const NOT_AUDIO = 'Das ist keine Musikdatei – bitte eine MP3- oder M4A-Datei wählen.';
 const WF = {}; // audio files on this device
 let idbp = null;
 function idb() {
@@ -2016,7 +2019,7 @@ function annCard() {
       ${rec ? `<button class="btn go" data-act="ann-stop"><span class="recdot"></span>Aufnahme beenden <span id="annT">0 s</span></button>`
         : `<button class="btn go" data-act="ann-rec">${ANN.file ? 'Neu aufnehmen' : 'Ansage aufnehmen'}</button>`}
       ${ANN.file && !rec ? `<button class="btn" data-act="ann-play">Anhören</button><button class="btn" data-act="ann-del">Löschen</button>` : ''}
-      ${rec ? '' : `<label class="btn filebtn">oder Datei wählen<input type="file" accept="audio/*" data-annf="1"></label>`}
+      ${rec ? '' : `<label class="btn filebtn">oder Datei wählen<input type="file" data-annf="1"></label>`}
     </div>
     <p class="muted">${ANN.file ? 'Ansage gespeichert.' : 'Höchstens 15 Sekunden.'}</p></section>`;
 }
@@ -2027,8 +2030,8 @@ const woChip = p => wfOf(p) ? '<span class="wchip ok">Datei</span>' : walkOf(p).
 function woEditor(p) {
   const w = walkOf(p), f = wfOf(p);
   const src = L.woSrc && L.woSrc[p.id] || (f ? 'file' : w.link ? 'link' : 'file');
-  const fileBox = `<div class="wfile">${f ? `<span class="wfn">${esc(f.name || 'Datei gespeichert')}</span><label class="btn filebtn">Ändern<input type="file" accept="audio/*" data-wof="${p.id}"></label><button class="btn" data-act="wo-del" data-id="${p.id}">Entfernen</button>`
-    : `<label class="btn filebtn ok wbig">Musikdatei wählen<input type="file" accept="audio/*" data-wof="${p.id}"></label>`}</div>
+  const fileBox = `<div class="wfile">${f ? `<span class="wfn">${esc(f.name || 'Datei gespeichert')}</span><label class="btn filebtn">Ändern<input type="file" data-wof="${p.id}"></label><button class="btn" data-act="wo-del" data-id="${p.id}">Entfernen</button>`
+    : `<label class="btn filebtn ok wbig">Musikdatei wählen<input type="file" data-wof="${p.id}"></label>`}</div>
     ${f ? `<div class="two"><label class="f">Start bei (Sek.)<input type="number" min="0" inputmode="numeric" data-fid="wst${p.id}" data-wo="start" data-id="${p.id}" value="${w.start}"></label><label class="f">Länge (Sek.)<input type="number" min="5" inputmode="numeric" data-fid="wd${p.id}" data-wo="dur" data-id="${p.id}" value="${w.dur}"></label></div>` : ''}`;
   const linkBox = `<label class="f">YouTube- oder Spotify-Link<input type="text" inputmode="url" data-fid="wl${p.id}" data-wo="link" data-id="${p.id}" value="${esc(w.link)}" placeholder="https://…"></label>`;
   return `<div class="wor">
@@ -2192,7 +2195,7 @@ function csCard() {
   const c = L.cs;
   return `<section class="card"><h2>Siegermusik</h2>
     <p class="muted" style="margin:0 0 10px">Eine Datei für alle. Läuft nach jedem gewonnenen Spiel einmal komplett durch.</p>
-    <div class="bar"><label class="btn filebtn">${CS.file ? 'Andere Datei wählen' : 'Musikdatei wählen'}<input type="file" accept="audio/*" data-csf="1"></label>${CS.file ? `<span class="muted" style="margin:0;font-size:13px">${esc(CS.file.name || 'Datei gespeichert')}</span><button class="btn" data-act="cs-del">Entfernen</button>` : ''}</div>
+    <div class="bar"><label class="btn filebtn">${CS.file ? 'Andere Datei wählen' : 'Musikdatei wählen'}<input type="file" data-csf="1"></label>${CS.file ? `<span class="muted" style="margin:0;font-size:13px">${esc(CS.file.name || 'Datei gespeichert')}</span><button class="btn" data-act="cs-del">Entfernen</button>` : ''}</div>
     <div class="bar" style="margin-top:12px"><button class="btn go" data-act="cs-test">Probehören</button></div>
 </section>`;
 }
@@ -2724,7 +2727,7 @@ document.addEventListener('change', e => {
   if (t.dataset.lock) { if (!canEdit()) { render(); return; } S.locked = !t.checked; save(); render(); toast(S.locked ? 'Turnier gesperrt.' : 'Turnier freigegeben.'); return; }
   if (t.dataset.gl === 'song') { L.woSong = t.checked; try { localStorage.setItem('dt-wosong', t.checked ? '1' : '0'); } catch (e) {} return; }
   if (t.dataset.gl === 'ann') { L.ann = t.checked; try { localStorage.setItem('dt-ann', t.checked ? '1' : '0'); } catch (e) {} return; }
-  if (t.dataset.annf != null) { const f = t.files && t.files[0]; if (!f) return; ANN.file = f; idbPut('ann', f); toast('Ansage gespeichert.'); render(); return; }
+  if (t.dataset.annf != null) { const f = t.files && t.files[0]; t.value = ''; if (!f) return; if (!isAudio(f)) { toast(NOT_AUDIO); return; } ANN.file = f; idbPut('ann', f); toast('Ansage gespeichert.'); render(); return; }
   if (t.dataset.pay) {
     if (!canEdit()) { render(); return; }
     const id = +t.dataset.id; S.paid = Object.assign({}, S.paid || {}); S.paid[id] = Object.assign(paidOf(id), {[t.dataset.pay]: t.checked}); save(); render(); return;
@@ -2733,10 +2736,10 @@ document.addEventListener('change', e => {
     if (!canEdit()) { render(); return; }
     const p = P(+t.dataset.id); setWalk(p, {[t.dataset.wsw]: t.checked}); save(); return;
   }
-  if (t.dataset.csf != null) { const f = t.files && t.files[0]; if (!f) return; CS.file = f; idbPut('cts', f); render(); return; }
+  if (t.dataset.csf != null) { const f = t.files && t.files[0]; t.value = ''; if (!f) return; if (!isAudio(f)) { toast(NOT_AUDIO); return; } CS.file = f; idbPut('cts', f); render(); return; }
   if (t.dataset.food) { setFood(+t.dataset.id, t.dataset.food, t.value.slice(0, 120)); render(); return; }
   if (t.dataset.wof) {
-    const pid = +t.dataset.wof, f = t.files && t.files[0]; if (!f) return;
+    const pid = +t.dataset.wof, f = t.files && t.files[0]; t.value = ''; if (!f) return; if (!isAudio(f)) { toast(NOT_AUDIO); return; }
     const wk = 'w:' + wkey(P(pid)); WF[wk] = f; idbPut(wk, f);
     const p = P(pid); if (canEdit() && !walkOf(p).song) { setWalk(p, {song: f.name.replace(/\.[^.]+$/, '')}); save(); }
     render(); return;

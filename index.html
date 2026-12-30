@@ -29,6 +29,7 @@ button{cursor:pointer}
 @media(max-width:719px){.now.two{grid-template-columns:minmax(0,1fr)}}
 #tvs .tick>*{flex:none}
 .potGrid>.potT{min-width:0}.potT small,.potT small .muted{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.bullq{justify-content:center;margin-top:10px}
 </style>
 </head>
 <body>
@@ -1018,13 +1019,13 @@ const lgOf = id => { const gi = S.q.findIndex(g => g.ids.includes(id)); return g
 function qRank() { return qLosers().sort((x, y) => lgOf(y) - lgOf(x) || restOf(x) - restOf(y) || S.tie.indexOf(x) - S.tie.indexOf(y)).map(id => ({id, rest: restOf(id), lg: lgOf(id)})); }
 const qDone = () => S.q.length > 0 && S.q.every((g, gi) => { const w = qW(gi), r = qR(gi); return w != null && g.ids.every(id => id === w || (r[id] !== '' && r[id] != null)); });
 
-function starter(ids, k) {
+function starter(ids, k, bull) {
   const pl = ids.map(P), beg = pl.filter(p => !p.pro);
   if (ids.length === 3) {
     if (beg.length && beg.length < 3) return `Zuerst ${beg.map(p => esc(p.name)).join(', ')} (Anfänger), der Rest wird ausgebullt.`;
     return 'Wurfreihenfolge ausbullen.';
   }
-  if (beg.length === 1) return `▶ <b>${esc(beg[0].name)}</b> beginnt${k > 1 ? ' jedes Leg' : ''} (Anfänger).`;
+  if (beg.length === 1 && !bull) return `▶ <b>${esc(beg[0].name)}</b> beginnt${k > 1 ? ' jedes Leg' : ''} (Anfänger).`;
   return k > 1 ? 'Ausbullen, wer beginnt – danach wechselt der Anwurf.' : 'Ausbullen, wer beginnt.';
 }
 
@@ -1314,11 +1315,14 @@ function stats(list) {
 const dval = d => d.v * d.m;
 const dname = d => d.v === 0 ? '–' : d.v === 25 ? (d.m === 2 ? 'Bull' : '25') : (d.m === 3 ? 'T' : d.m === 2 ? 'D' : '') + d.v;
 const dsum = a => a.reduce((s, d) => s + dval(d), 0);
-function needFirst(x) { const b = x.ids.filter(id => !P(id).pro).length; return x.ids.length === 2 ? b !== 1 : (b === 0 || b === 3); }
+// a beginner may start, but can choose to throw for the bull instead (lv.bull, only for this match)
+const mixed = x => x.ids.length === 2 && x.ids.filter(id => !P(id).pro).length === 1;
+const bullOn = x => { const lv = (M[x.key] || {}).live; return mixed(x) && !!lv && !!lv.bull && String(lv.ids) === String(x.ids); };
+function needFirst(x) { if (bullOn(x)) return true; const b = x.ids.filter(id => !P(id).pro).length; return x.ids.length === 2 ? b !== 1 : (b === 0 || b === 3); }
 function order(x, lv) {
   const ids = x.ids, beg = ids.filter(id => !P(id).pro), pro = ids.filter(id => P(id).pro);
   if (ids.length === 2) {
-    if (beg.length === 1) return [beg[0], pro[0]];
+    if (beg.length === 1 && !lv.bull) return [beg[0], pro[0]];
     const f = lv.first, o = ids.find(i => i !== f);
     return lv.leg % 2 ? [o, f] : [f, o];
   }
@@ -1447,14 +1451,15 @@ function renderScorer() {
     el.querySelectorAll('.mods button').forEach(b => b.classList.toggle('on', +b.dataset.m === L.mod));
     el.querySelector('[data-v="25"]').disabled = L.mod === 3;
     el.querySelector('.ex .u').disabled = undoOff;
+    const bq = $('bullq'); if (bq) bq.style.visibility = untouched(x) && !lv.bull ? '' : 'hidden';
     return;
   }
   if (el.dataset.sig === key + '|' + type) { $('scoHead').innerHTML = head; if ($('scoPl')) $('scoPl').innerHTML = spCards(x, lv, true); return; }
   el.dataset.sig = key + '|' + type;
   let h = `<div class="sh"><span id="scoHead">${head}</span><button class="btn" data-act="sco-close">Schließen</button></div>`;
   if (type === 'first') {
-    h += `<section class="card fin"><h2>Wer beginnt?</h2><p class="muted" style="margin:0 0 12px">${x.ids.length === 2 ? 'Beide gleich erfahren: ausbullen' : 'Ausbullen'} – wer näher am Bull ist, antippen.${x.k > 1 ? ' Danach wechselt der Anwurf jedes Leg.' : ''}</p>
-      <div class="bar" style="justify-content:center">${x.ids.map(id => `<button class="btn go" data-act="first" data-id="${id}">${esc(P(id).name)}</button>`).join('')}</div></section>`;
+    h += `<section class="card fin"><h2>Wer beginnt?</h2><p class="muted" style="margin:0 0 12px">${x.ids.length === 2 ? mixed(x) ? 'Ausbullen' : 'Beide gleich erfahren: ausbullen' : 'Ausbullen'} – wer näher am Bull ist, antippen.${x.k > 1 ? ' Danach wechselt der Anwurf jedes Leg.' : ''}</p>
+      <div class="bar" style="justify-content:center">${x.ids.map(id => `<button class="btn go" data-act="first" data-id="${id}">${esc(P(id).name)}</button>`).join('')}</div>${mixed(x) ? '<div class="bar" style="justify-content:center;margin-top:14px"><button class="btn" data-act="bull" data-v="0">Doch nicht, Anfänger beginnt</button></div>' : ''}</section>`;
     el.innerHTML = h; return;
   }
   h += `<div id="scoPl">${spCards(x, lv, true)}</div>`;
@@ -1467,6 +1472,8 @@ function renderScorer() {
       <div class="nums">${Array.from({length: 20}, (_, i) => `<button data-act="dart" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>
       <div class="ex"><button data-act="dart" data-v="0">0</button><button data-act="dart" data-v="25" ${L.mod === 3 ? 'disabled' : ''}>25</button><button data-act="dart" data-v="50">Bull 50</button><button class="u" data-act="undo" ${undoOff ? 'disabled' : ''}>↶ Zurück</button></div>
     </div>`;
+    // below the keypad, so nothing moves under the finger when it disappears after the first dart
+    if (mixed(x) && untouched(x) && !lv.bull) h += '<div class="bar bullq" id="bullq"><button class="btn" data-act="bull" data-v="1">Anfänger möchte ausbullen</button></div>';
   }
   el.innerHTML = h;
 }
@@ -1552,7 +1559,7 @@ const scoBtn = key => otherDev(key) ? (L.arm === 'take:' + key ? 'Wirklich über
 function boardCard(x, b, list) {
   const lv = liveOf(x.key), ed = canEdit(), alt = ed ? skipFor(list, x) : null;
   const skip = alt ? `<button class="btn skipb" data-act="skip" data-k="${x.key}">Noch nicht da? Zurückstellen<small>Dann spielt erst #${alt.no}: ${alt.ids.map(id => esc(P(id).name)).join(' vs ')}</small></button>` : '';
-  const btn = ed ? `<div class="ft"><div class="bar"><button class="btn go" data-act="score" data-k="${x.key}">${scoBtn(x.key)}</button>${lv ? '' : x.ids.map(id => `<button class="btn" data-act="wo" data-id="${id}">♪ ${esc(P(id).name)}</button>`).join('')}</div>${skip}</div>` : '';
+  const btn = ed ? `<div class="ft"><div class="bar"><button class="btn go" data-act="score" data-k="${x.key}">${scoBtn(x.key)}</button>${mixed(x) && untouched(x) && !bullOn(x) && !otherDev(x.key) ? `<button class="btn" data-act="score" data-bull="1" data-k="${x.key}">Ausbullen</button>` : ''}${lv ? '' : x.ids.map(id => `<button class="btn" data-act="wo" data-id="${id}">♪ ${esc(P(id).name)}</button>`).join('')}</div>${skip}</div>` : '';
   if (lv && String(lv.ids) === String(x.ids) && (lv.first != null || !needFirst(x))) {
     return `<div class="board"><div class="lbl"><span>Board ${b}</span><span>#${x.no} · Leg ${lv.leg + 1}</span></div>${spCards(x, lv, true)}
       <div class="ft">${kTxt(x)} · ${esc(x.label)}</div>${btn}</div>`;
@@ -1562,7 +1569,7 @@ function boardCard(x, b, list) {
   const mid = x.ids.length === 3 ? '' : sc ? `<span class="s">${sc.sa + bonusOf(x, a)}:${sc.sb}</span>` : '<span class="x">vs</span>';
   return `<div class="board"><div class="lbl"><span>Board ${b}</span><span>#${x.no} · ${esc(x.label)}</span></div>
     ${x.ids.length === 3 ? `<div class="vs" style="grid-template-columns:1fr 1fr 1fr">${nm.join('')}</div>` : `<div class="vs">${nm[0]}${mid}${nm[1]}</div>`}
-    <div class="ft">${kTxt(x)} · ${starter(x.ids, x.k)}</div>${btn}</div>`;
+    <div class="ft">${kTxt(x)} · ${starter(x.ids, x.k, bullOn(x))}</div>${btn}</div>`;
 }
 function qRow(list, x) {
   const names = x.ids.map((id, i) => id != null ? esc(P(id).name) : `<span class="muted" style="font-size:14px">${srcLabel(list, x, i)}</span>`).join(' <span class="muted">vs</span> ');
@@ -1657,7 +1664,7 @@ function mDetail(list, x, ed) {
   const ids = x.ids.filter(id => id != null), full = ids.length === x.ids.length;
   let h = '<div class="mdet">';
   if (!full) return h + `<p class="muted st0" style="margin:0">Die Gegner stehen noch nicht fest.</p></div>`;
-  if (!x.done) h += `<div class="st0">${starter(ids, x.k)}</div>`;
+  if (!x.done) h += `<div class="st0">${starter(ids, x.k, bullOn(x))}</div>`;
   if (x.kind === 'q' && ed && S.phase === 'quali') {
     const gw = qW(x.gi), gr = qR(x.gi);
     h += x.ids.map(id => { const l = gw != null && gw !== id; return `<div class="ctl"><b>${esc(P(id).name)}</b><div class="bar">${l && x.k > 1 ? `<label class="rest">Legs<input type="number" min="0" max="${x.k - 1}" inputmode="numeric" data-fid="ql${x.gi}-${id}" data-qlg="${x.gi}" data-id="${id}" value="${+qLg(x.gi)[id] || 0}"></label>` : ''}${l ? `<label class="rest">Rest<input type="number" min="1" max="501" inputmode="numeric" data-fid="r${x.gi}-${id}" data-rest="${x.gi}" data-id="${id}" value="${esc(gr[id] ?? '')}"></label>` : ''}<button class="wbtn ${gw === id ? 'on' : ''}" data-act="qw" data-g="${x.gi}" data-id="${id}">${gw === id ? 'Sieger ✓' : 'Gewinnt'}</button></div></div>`; }).join('');
@@ -1724,7 +1731,7 @@ function matchCard(list, x, ed) {
       ? (L.arm === 'ff:' + x.key
         ? `<div class="bar" style="margin-top:8px">${x.ids.map(i => `<button class="btn" data-act="ff" data-k="${x.key}" data-id="${i}">${esc(P(i).name)} gibt auf</button>`).join('')}<button class="btn" data-act="ff-no">Abbrechen</button></div>`
         : `<button class="btn" data-act="ff-arm" data-k="${x.key}">Aufgabe …</button>`) : '';
-    h += `<div class="ft">${x.kind === 'q' ? '' : kTxt(x) + ' · '}${starter(ids, x.k)}${ed && ready(x) ? `<div class="bar" style="margin-top:8px"><button class="btn go" data-act="score" data-k="${x.key}">${scoBtn(x.key)}</button>${L.arm === 'ff:' + x.key ? '' : ff}</div>${L.arm === 'ff:' + x.key ? ff : ''}` : ''}</div>`;
+    h += `<div class="ft">${x.kind === 'q' ? '' : kTxt(x) + ' · '}${starter(ids, x.k, bullOn(x))}${ed && ready(x) ? `<div class="bar" style="margin-top:8px"><button class="btn go" data-act="score" data-k="${x.key}">${scoBtn(x.key)}</button>${L.arm === 'ff:' + x.key ? '' : ff}</div>${L.arm === 'ff:' + x.key ? ff : ''}` : ''}</div>`;
     h += statsBox(x, ids, ed);
   }
   return h + '</div>';
@@ -2046,7 +2053,7 @@ function vRegeln() {
     ['Wurfregeln', [
       ['Erfahrene: Double Out', 'Das Leg muss mit einem Doppel (oder dem Bull) enden. Bei 17 Rest z. B. erst eine 1, dann Doppel 8.'],
       ['Anfänger: Single Out', 'Jedes Feld zählt zum Beenden. Bei 17 Rest reicht eine 17.'],
-      ['Wer beginnt', 'Anfänger gegen Erfahrenen: Der Anfänger beginnt, und zwar in jedem Leg. Sonst wird ausgebullt, danach wechselt der Anwurf.'],
+      ['Wer beginnt', 'Anfänger gegen Erfahrenen: Der Anfänger beginnt, und zwar in jedem Leg. Möchte er lieber ausbullen, geht das auch. Single Out behält er trotzdem. Beim Ausbullen wechselt der Anwurf danach jedes Leg.'],
       ['Überworfen', 'Wer unter 0 kommt (oder mit Double Out auf 1 landet), dessen Aufnahme zählt nicht – zurück auf den alten Stand.'],
     ]],
     ['Turnierablauf', [
@@ -2650,7 +2657,7 @@ function tvBoard(list, x, b) {
   if (!started) {
     const cols = x.ids.map(id => `<div class="pl">${nameBox(id)}</div>`);
     const duel = x.ids.length === 3 ? `<div class="duel tri">${cols.join('')}</div>` : `<div class="duel">${cols[0]}<div class="mid"><div class="score svs">vs</div></div>${cols[1]}</div>`;
-    return `<section class="tc bd">${head(false, `Spiel #${x.no}`)}${duel}<div class="pre">${starter(x.ids, x.k)}</div></section>`;
+    return `<section class="tc bd">${head(false, `Spiel #${x.no}`)}${duel}<div class="pre">${starter(x.ids, x.k, bullOn(x))}</div></section>`;
   }
   const ord = order(x, lv), cur = lv.done ? null : ord[lv.turn % ord.length];
   const legs = id => (lv.legs[id] || 0) + bonusOf(x, id);
@@ -2946,6 +2953,12 @@ document.addEventListener('click', e => {
   if (a === 'away') { setAway(id, !P(id).away); return; }
   if (a === 'skip') { skipMatch(t.dataset.k); return; }
   if (a === 'unskip') { unskipMatch(t.dataset.k); return; }
+  if (a === 'bull') {
+    const x = allMatches().find(y => y.key === L.scoring), lv = x && liveOf(x.key);
+    if (!lv || !mixed(x) || !untouched(x)) return;
+    lv.bull = t.dataset.v === '1'; lv.first = null; L.undo[x.key] = [];
+    save(); render(); return;
+  }
   if (a === 'score' || a === 'first' || a === 'dart' || a === 'undo') {
     const key = a === 'score' ? t.dataset.k : L.scoring;
     const x = allMatches().find(y => y.key === key);
@@ -2957,7 +2970,7 @@ document.addEventListener('click', e => {
         L.undo[key] = [];
       }
       L.arm = ''; mm(key).dev = DEV;
-      x.ids.forEach(i => { if (P(i)) delete P(i).away; }); ensureLive(x); assignBoard(key); L.scoring = key; L.mod = 1; wake(true); }
+      x.ids.forEach(i => { if (P(i)) delete P(i).away; }); const lb = ensureLive(x); if (t.dataset.bull && mixed(x) && untouched(x)) { lb.bull = true; lb.first = null; L.undo[key] = []; } assignBoard(key); L.scoring = key; L.mod = 1; wake(true); }
     else if (a === 'undo') { if (!stack.length) return; csStop(); try { M[key] = JSON.parse(stack.pop()); } catch (e) { return; } }
     else {
       stack.push(JSON.stringify(M[key] || {})); if (stack.length > 80) stack.shift();
